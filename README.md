@@ -4,7 +4,53 @@ A small standalone utility for selecting **3.5 mm analog audio** or **HDMI audio
 
 Reverse-engineered from the installed Elgato Studio 1.1.0 device-support library. The analog command was accepted and read back on the connected card under macOS. **The Linux executable has been compiled and unit-tested, but not tested with a USB-connected card on Linux.** See [REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md).
 
-## Build on Linux
+## Simple desktop UI (Fyne)
+
+![Elgato device and audio input selection](docs/ui-preview.png)
+
+One window, no tray. The **Device** dropdown lists connected Elgato USB video devices (not Stream Decks or microphones), automatically preferring the supported HD60 X. Selecting an HD60 X Rev.2 shows **Audio Input → Analog audio / HDMI audio**. Other Elgato cameras remain selectable but do not receive unsupported audio commands. No USB paths or terminal searches are needed.
+
+```sh
+make ui
+./hd60x-ui
+```
+
+### Simple Linux installer
+
+With the binary built, run:
+
+```sh
+./install.sh
+```
+
+The installer asks for administrator approval once to install the app, launcher entry, icon, and Elgato-specific USB permission rule, then reloads udev rules. Unplug/reconnect the card's USB cable once, then open **Elgato Audio Input** from your app launcher or run `/usr/local/bin/hd60x-ui` **without sudo**. No tray, service, or autostart is added. Running the installer again updates the same files.
+
+Alternatively, `make install` builds and installs in one command. Close the window to quit.
+
+See [UI.md](UI.md) for native build dependencies, macOS/Windows builds, and limitations. Linux discovery was checked against the connected Facecam and HD60 X; macOS/Windows discovery and hardware use are unverified. Gain control is not implemented.
+
+## Readable Go command-line version
+
+The Go implementation lives in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). It uses the same observed USB commands and safety checks as the C version, with no third-party dependencies. See [GO-GUIDE.md](GO-GUIDE.md) for a plain-English walkthrough of the code and command bytes.
+
+Requires Go 1.23+, Linux 5.11+, and an AMD64 or ARM64 machine:
+
+```sh
+make go
+go test ./cmd/hd60x-audio
+
+# Find the device node (the number can change after reconnecting):
+grep -Hi 'HID_ID=0003:00000FD9:0000008A' /sys/class/hidraw/hidraw*/device/uevent
+
+# Example only: use the node found above.
+sudo ./hd60x-audio-go /dev/hidraw10 status
+sudo ./hd60x-audio-go /dev/hidraw10 analog
+sudo ./hd60x-audio-go /dev/hidraw10 hdmi
+```
+
+The device must be supplied explicitly; the program does not scan USB devices. `Permission denied` means your user cannot open the device node; use `sudo`. An `analog` result confirms the selected register value, **not** the presence of an audio signal. A PS5 using controller/headphone audio needs a physical audio cable to the HD60 X's 3.5 mm input. OBS must capture the HD60 X USB audio device separately from its video.
+
+## Build the original C version on Linux
 
 Requires Linux 5.11+, a C compiler, Make, and Linux userspace headers. No third-party libraries.
 

@@ -74,6 +74,20 @@ Linux transport semantics were checked against these upstream kernel sources (or
 
 Built as a Linux AArch64 ELF and tested in an existing Debian-based Linux container, with networking disabled. Both optimized tests and AddressSanitizer/UndefinedBehaviorSanitizer tests passed. A `/dev/null` smoke test was rejected by the identity ioctl without sending commands. Build artifacts were cleaned; compile on your Linux machine for its architecture. Mock-transport tests cover exact query and setter bytes, both source directions, already-selected behavior, wrong identity, short transfers, malformed responses, I/O errors, lock failure, permission denial, and disagreeing readback. These tests do not access hardware.
 
+## Readable Go implementation
+
+`cmd/hd60x-audio/main_linux.go` implements the same reports and identity/readback checks using Go's standard library. The only unsafe boundary is the Linux `ioctl` call. Its ioctl constants use the Linux AMD64/ARM64 ABI; builds are restricted to those architectures. The existing C implementation and commands remain unchanged. [GO-GUIDE.md](GO-GUIDE.md) explains the protocol and code in plain English.
+
+Go tests use a fake HID device to check the exact query/setter bytes, both source directions, idempotent selection, identity rejection, locking, transport failures, malformed responses, and failed readback. `/dev/null` is rejected by the real identity ioctl. These checks do not prove hardware audio capture.
+
+## Fyne UI
+
+`cmd/hd60x-ui` adds one desktop window with a device dropdown and conditional audio input selector, without a tray or background service. `internal/capture` enumerates Elgato USB video devices through Linux sysfs, macOS system_profiler, or Windows PnP. It maps the selected camera to its own HID control interface; only USB `0fd9:008a`, interface 7, is permitted for source commands. Linux uses the physical USB parent to associate interfaces. Other platforms use serial identity or a unique-model fallback and reject ambiguity.
+
+The native backend uses `github.com/sstallion/go-hid` and shares `internal/audio` with the Linux Go CLI for the exact query, setter, and conservative readback checks. Linux also shares the cooperative hidraw lock. macOS opens non-exclusively. Windows can normalize a three-byte reply only when it explicitly starts with report ID 5; all other unexpected framing fails validation.
+
+The GUI must run as the desktop user, not root. A narrowly matched `uaccess` udev rule is supplied in `packaging/`. Linux root launches are rejected before initializing Fyne. See [UI.md](UI.md). Linux compilation, discovery of the connected Facecam/HD60 X, fake-device UI/race tests, and an offscreen screenshot were checked locally. macOS/Windows discovery and native hardware behavior remain unverified. No gain commands were added.
+
 ## Remaining checks
 
 - **Unresolved:** physical USB use from Linux, including kernel/firmware-specific behavior.

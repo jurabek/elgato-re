@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Elgato Audio Input
+Comment=Select an Elgato capture card and switch between HDMI and analog audio
+Exec=/usr/local/bin/hd60x-ui
+Icon=hd60x-audio
+Terminal=false
+Categories=AudioVideo;Audio;

@@ -1,0 +1,42 @@
+name: Build UI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: true
+      - name: Install Linux native headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev libudev-dev
+      - name: Check C compiler
+        run: gcc --version
+      - name: Test Linux installer without system changes
+        if: runner.os == 'Linux'
+        run: bash tests/test-install.sh
+      - name: Test
+        run: go test ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build Linux or macOS
+        if: runner.os != 'Windows'
+        run: go build -o dist/hd60x-ui ./cmd/hd60x-ui
+      - name: Build Windows
+        if: runner.os == 'Windows'
+        run: go build -ldflags="-H=windowsgui" -o dist/hd60x-ui.exe ./cmd/hd60x-ui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hd60x-ui-${{ runner.os }}-${{ runner.arch }}
+          path: dist/
