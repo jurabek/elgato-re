@@ -16,6 +16,7 @@ test: test-hd60x-audio
 
 go:
 	go build -o hd60x-audio-go ./cmd/hd60x-audio
+	go build -o facecam-bulk ./cmd/facecam-bulk
 
 go-test:
 	go test ./...
@@ -30,4 +31,4 @@ test-install:
 	bash tests/test-install.sh
 
 clean:
-	rm -f hd60x-audio test-hd60x-audio hd60x-audio-go hd60x-ui
+	rm -f hd60x-audio test-hd60x-audio hd60x-audio-go hd60x-ui facecam-bulk

@@ -95,3 +95,15 @@ The utility verifies the USB vendor/product IDs before sending commands. It uses
 This changes what the **card** captures. It does not create an additional Linux sound device or select a different microphone in OBS. Start or restart the OBS audio source if it was already open.
 
 Persistence across power loss/replugging is unverified. Check `status` after reconnecting and reapply if necessary. Do not assume USB readback proves an end-to-end audible signal; verify the OBS audio meter and a recording.
+
+## Facecam hub stream
+
+The original Facecam (`0fd9:0078`) streams isochronous by default. Through a USB hub that starts the blue light and delivers no frames. Camera Hub switches it to bulk with one 1024-byte HID output report: report ID 0, then `00 B7 01`. A short write does not switch it. The camera disconnects and enumerates a bulk streaming endpoint. This does not set Camera Hub's separate startup mode, so a replug can come back isochronous.
+
+```sh
+make go
+grep -Hi 'HID_ID=0003:00000FD9:00000078' /sys/class/hidraw/hidraw*/device/uevent
+sudo ./facecam-bulk /dev/hidrawN
+```
+
+Reselect the V4L2 source in OBS after it reconnects. The command refuses any device that is not this Facecam.
