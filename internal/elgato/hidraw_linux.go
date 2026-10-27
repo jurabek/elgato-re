@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -27,42 +28,90 @@ type HIDRaw interface {
 
 type RawFile struct{ *os.File }
 
-// FindHIDRaw returns the only /dev/hidrawN of product on the USB interface (or AnyInterface).
-func FindHIDRaw(product uint16, usbInterface int) (string, error) {
-	return findHIDRaw("/sys/class/hidraw", "/dev", product, usbInterface)
+// HIDRawNode is one /dev/hidrawN of an Elgato USB device.
+type HIDRawNode struct {
+	Path string // e.g. /dev/hidraw3
+	Name string // USB product name, e.g. "Game Capture HD60 X"
 }
 
-func findHIDRaw(sysfs, dev string, product uint16, usbInterface int) (string, error) {
-	entries, err := os.ReadDir(sysfs)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+// HIDRawNodes lists the hidraw nodes of product on the USB interface (or AnyInterface).
+func HIDRawNodes(product uint16, usbInterface int) ([]HIDRawNode, error) {
+	return hidrawNodes("/sys/class/hidraw", "/dev", product, usbInterface)
+}
+
+// FindHIDRaw returns the only hidraw node of product; it never guesses between several.
+func FindHIDRaw(product uint16, usbInterface int) (string, error) {
+	nodes, err := HIDRawNodes(product, usbInterface)
+	if err != nil {
 		return "", err
 	}
-	var found []string
+	switch len(nodes) {
+	case 0:
+		return "", fmt.Errorf("no USB device %s found; connect it and try again", IDs(product))
+	case 1:
+		return nodes[0].Path, nil
+	default:
+		paths := make([]string, len(nodes))
+		for i, node := range nodes {
+			paths[i] = node.Path
+		}
+		return "", fmt.Errorf("several %s devices found (%s); pass one as an argument", IDs(product), strings.Join(paths, ", "))
+	}
+}
+
+func hidrawNodes(sysfs, dev string, product uint16, usbInterface int) ([]HIDRawNode, error) {
+	entries, err := os.ReadDir(sysfs)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	var nodes []HIDRawNode
 	for _, entry := range entries {
 		node := filepath.Join(sysfs, entry.Name(), "device")
-		usb := USBParent(node)
-		vendor, vendorOK := parseID(readAttribute(usb, "idVendor"), 16)
-		actual, productOK := parseID(readAttribute(usb, "idProduct"), 16)
+		usb := ancestorWith(node, "idVendor")
+		vendor, vendorOK := parseID(readAttribute(usb, "idVendor"))
+		actual, productOK := parseID(readAttribute(usb, "idProduct"))
 		if usb == "" || !vendorOK || !productOK || vendor != ElgatoVendorId || actual != product {
 			continue
 		}
 		if usbInterface != AnyInterface {
-			number, ok := parseID(readAttribute(ancestorWith(node, "bInterfaceNumber"), "bInterfaceNumber"), 16)
+			number, ok := parseID(readAttribute(ancestorWith(node, "bInterfaceNumber"), "bInterfaceNumber"))
 			if !ok || int(number) != usbInterface {
 				continue
 			}
 		}
-		found = append(found, filepath.Join(dev, entry.Name()))
+		nodes = append(nodes, HIDRawNode{Path: filepath.Join(dev, entry.Name()), Name: readAttribute(usb, "product")})
 	}
-	switch len(found) {
-	case 0:
-		return "", fmt.Errorf("no USB device %s found; connect it and try again", IDs(product))
-	case 1:
-		return found[0], nil
-	default:
-		// Never guess between identical devices; the user must name one.
-		return "", fmt.Errorf("several %s devices found (%s); pass one as an argument", IDs(product), strings.Join(found, ", "))
+	return nodes, nil
+}
+
+// parseID reads the leading hex USB ID in a sysfs attribute.
+func parseID(text string) (uint16, bool) {
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		return 0, false
 	}
+	id, err := strconv.ParseUint(fields[0], 16, 16)
+	return uint16(id), err == nil
+}
+
+func readAttribute(path, name string) string {
+	value, _ := os.ReadFile(filepath.Join(path, name))
+	return strings.TrimSpace(string(value))
+}
+
+// ancestorWith returns the nearest resolved sysfs directory that has the attribute.
+func ancestorWith(path, attribute string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
+	}
+	for resolved != filepath.Dir(resolved) {
+		if readAttribute(resolved, attribute) != "" {
+			return resolved
+		}
+		resolved = filepath.Dir(resolved)
+	}
+	return ""
 }
 
 // OpenHIDRaw opens a /dev/hidrawN node without following symlinks.

@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64)
+
 // Command hd60x-select interactively switches an HD60 X Rev.2 between HDMI and analog audio.
 package main
 
@@ -7,8 +9,7 @@ import (
 	"os"
 
 	"github.com/manifoldco/promptui"
-	"github.com/sstallion/go-hid"
-	"hd60x-audio/internal/capture"
+	"hd60x-audio/internal/audio"
 	"hd60x-audio/internal/elgato"
 )
 
@@ -27,21 +28,19 @@ func main() {
 	}
 }
 
-func run() error {
-	if err := hid.Init(); err != nil {
-		return fmt.Errorf("initialize USB HID: %w", err)
+// control opens the card for each operation, so a replug during the prompt is re-verified.
+func control(path, command string) (string, error) {
+	source, err := audio.ControlPath(path, command)
+	if errors.Is(err, os.ErrPermission) {
+		return "", fmt.Errorf("%w\nRun ./install.sh once and reconnect the card, then run hd60x-select without sudo", err)
 	}
-	configureHID()
-	controller := &capture.Controller{}
-	devices, err := elgato.Devices()
+	return source, err
+}
+
+func run() error {
+	cards, err := elgato.HIDRawNodes(elgato.CaptureCard, elgato.CaptureCardInterface)
 	if err != nil {
 		return err
-	}
-	var cards []elgato.Device
-	for _, device := range devices {
-		if device.AudioSupported {
-			cards = append(cards, device)
-		}
 	}
 	if len(cards) == 0 {
 		return fmt.Errorf("no Elgato HD60 X Rev.2 (%s) found; connect the card and try again", elgato.IDs(elgato.CaptureCard))
@@ -51,7 +50,7 @@ func run() error {
 	if len(cards) > 1 {
 		labels := make([]string, len(cards))
 		for i, device := range cards {
-			labels[i] = fmt.Sprintf("%d. %s", i+1, device.Name)
+			labels[i] = fmt.Sprintf("%d. %s (%s)", i+1, device.Name, device.Path)
 		}
 		index, _, err := (&promptui.Select{Label: "Device", Items: labels}).Run()
 		if err != nil {
@@ -60,12 +59,12 @@ func run() error {
 		card = cards[index]
 	}
 
-	current, err := controller.Control(card.ID, "status")
+	current, err := control(card.Path, "status")
 	if err != nil {
 		return err
 	}
 	cursor := 1
-	if current.Source == "analog" {
+	if current == "analog" {
 		cursor = 0
 	}
 	index, _, err := (&promptui.Select{
@@ -76,12 +75,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	result, err := controller.Control(card.ID, inputs[index].Command)
+	source, err := control(card.Path, inputs[index].Command)
 	if err != nil {
 		return err
 	}
-	if result.Source != inputs[index].Command {
-		return fmt.Errorf("unexpected source %q after switching", result.Source)
+	if source != inputs[index].Command {
+		return fmt.Errorf("unexpected source %q after switching", source)
 	}
 	fmt.Println("Verified:", inputs[index].Label)
 	return nil

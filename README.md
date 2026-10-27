@@ -7,21 +7,20 @@ Small tools for two Elgato devices, without Elgato Studio or Camera Hub:
 
 They do not replace OBS, install a driver, or port Elgato Studio. The HD60 X commands were reverse-engineered from Elgato Studio 1.1.0 and checked on a card under macOS. **The Linux tools are compiled and unit-tested, but not yet tested with a connected card on Linux.**
 
-| Tool | What it does | Platforms |
-| --- | --- | --- |
-| `hd60x-select` | Interactive: pick a card and an audio input with the arrow keys | Linux (macOS/Windows unverified) |
-| `hd60x-audio-go` | Scriptable: `status`, `analog`, or `hdmi` | Linux AMD64/ARM64 |
-| `facecam-bulk` | Switch a Facecam to bulk streaming | Linux AMD64/ARM64 |
+| Tool | What it does |
+| --- | --- |
+| `hd60x-select` | Interactive: pick a card and an audio input with the arrow keys |
+| `hd60x-audio-go` | Scriptable: `status`, `analog`, or `hdmi` |
+| `facecam-bulk` | Switch a Facecam to bulk streaming |
 
-All tools find their device themselves; no `/dev/hidrawN` lookup is needed.
+Linux only (AMD64/ARM64, kernel 5.11+). All tools find their device themselves; no `/dev/hidrawN` lookup is needed.
 
 ## Build
 
-Requires Go 1.23+. `hd60x-select` also needs cgo, a C compiler and, on Linux, libudev headers (`sudo apt install build-essential libudev-dev` or `sudo pacman -S --needed base-devel systemd-libs`). The other two need Linux 5.11+ and no third-party libraries.
+Requires Go 1.23+. Pure Go: no cgo, C compiler, or system libraries.
 
 ```sh
-make select   # hd60x-select
-make go       # hd60x-audio-go and facecam-bulk
+make          # all three tools
 make go-test
 ```
 
@@ -78,6 +77,5 @@ The camera disconnects and comes back with a bulk streaming endpoint; reselect t
 ## Code layout
 
 - `cmd/hd60x-select`, `cmd/hd60x-audio`, `cmd/facecam-bulk`: the three tools.
-- `internal/elgato`: Elgato USB IDs, device discovery (Linux sysfs, macOS `system_profiler`, Windows PnP), and finding, opening, and verifying Linux hidraw nodes.
-- `internal/capture`: maps a discovered HD60 X to its HID control interface for `hd60x-select`.
+- `internal/elgato`: Elgato USB IDs; finding (through `/sys/class/hidraw`), opening, verifying, and locking hidraw nodes.
 - `internal/audio`: the audio-source query, setter, and readback checks shared by both HD60 X tools.

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"hd60x-audio/internal/audio"
 	"hd60x-audio/internal/elgato"
 )
 
@@ -118,7 +119,7 @@ func TestAudioCommands(t *testing.T) {
 		{"hdmi", "hdmi", 8, 2},
 	}
 	for _, step := range steps {
-		got, err := controlAudio(device, step.command)
+		got, err := audio.ControlHIDRaw(device, step.command)
 		if err != nil || got != step.want || device.queries != step.queries || device.settings != step.settings {
 			t.Fatalf("%s: source=%q, error=%v, queries=%d, settings=%d; want %+v",
 				step.command, got, err, device.queries, device.settings, step)
@@ -152,7 +153,7 @@ func TestRefuseUnsafeOrFailedOperations(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			device := newFakeDevice(t)
 			tc.configure(device)
-			_, err := controlAudio(device, "analog")
+			_, err := audio.ControlHIDRaw(device, "analog")
 			if err == nil || !strings.Contains(err.Error(), tc.message) || device.settings != tc.settings {
 				t.Fatalf("error=%v, settings=%d; want %q, settings=%d", err, device.settings, tc.message, tc.settings)
 			}
@@ -165,7 +166,7 @@ func TestRefuseUnsafeOrFailedOperations(t *testing.T) {
 
 func TestInvalidCommandDoesNotTouchDevice(t *testing.T) {
 	device := newFakeDevice(t)
-	if _, err := controlAudio(device, "invalid"); err == nil || device.locked || device.queries != 0 {
+	if _, err := audio.ControlHIDRaw(device, "invalid"); err == nil || device.locked || device.queries != 0 {
 		t.Fatalf("invalid command touched device or succeeded: %v", err)
 	}
 }

@@ -34,11 +34,11 @@ It reads `/sys/class/hidraw` to find the `/dev/hidrawN` node on the card's inter
 
 ## Read the code in this order
 
-Linux command-line startup is in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). Finding, opening, and verifying the device is in [`internal/elgato/hidraw_linux.go`](internal/elgato/hidraw_linux.go), shared with `facecam-bulk`. The source-selection protocol is in [`internal/audio/audio.go`](internal/audio/audio.go), shared with the interactive `cmd/hd60x-select`. Building `hd60x-audio` still needs no third-party native libraries; `hd60x-select` needs cgo and, on Linux, libudev headers.
+Command-line startup is in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). Finding, opening, and verifying the device is in [`internal/elgato/hidraw_linux.go`](internal/elgato/hidraw_linux.go), shared with `facecam-bulk` and `hd60x-select`. The source-selection protocol is in [`internal/audio`](internal/audio), shared with `hd60x-select`. Everything is pure Go; no native libraries are needed.
 
 1. **`main`** passes your command-line arguments to `run` and displays errors.
-2. **`run`** checks your arguments. Without a device path, **`elgato.FindHIDRaw`** looks up the card's node in `/sys/class/hidraw`. **`elgato.OpenHIDRaw`** opens it, refusing symbolic links to avoid opening a different target, and `run` closes it when finished.
-3. **`controlAudio`** calls **`elgato.Claim`**, which asks Linux which device was opened. Only USB vendor `elgato.ElgatoVendorId`, product `elgato.CaptureCard` (HD60 X Rev.2) is accepted, and no commands are sent to other models. `Claim` then takes a lock, and `controlAudio` delegates to **`audio.Control`** in the shared protocol file. That reads the current setting, changes it only if necessary, and reads it again to confirm. The Linux lock prevents cooperating controllers from running together; it cannot stop unrelated software from sending commands.
+2. **`run`** checks your arguments. Without a device path, **`elgato.FindHIDRaw`** looks up the card's node in `/sys/class/hidraw`. **`audio.ControlPath`** opens it with **`elgato.OpenHIDRaw`**, refusing symbolic links to avoid opening a different target, and closes it when finished.
+3. **`audio.ControlHIDRaw`** calls **`elgato.Claim`**, which asks Linux which device was opened. Only USB vendor `elgato.ElgatoVendorId`, product `elgato.CaptureCard` (HD60 X Rev.2) is accepted, and no commands are sent to other models. `Claim` then takes a lock, and `ControlHIDRaw` delegates to **`audio.Control`** in the shared protocol file. That reads the current setting, changes it only if necessary, and reads it again to confirm. The Linux lock prevents cooperating controllers from running together; it cannot stop unrelated software from sending commands.
 4. **`readAudioSource`** sends a query and checks the reply. Unexpected replies are errors, not guesses.
 5. **`sendReport`** writes one complete USB message. A partial write counts as a failure.
 6. **`elgato.RawFile.Ioctl`** is the low-level bridge to Linux: it asks the kernel to read device identity or fetch a USB input report. The `unsafe` pointer is needed only at this operating-system boundary.
@@ -97,7 +97,7 @@ The report ID `5` is placed in the request buffer. The observed reply replaces t
 - `0x80084803`: `HIDIOCGRAWINFO`, read the 8-byte device identity.
 - `0x87ff480a`: `HIDIOCGINPUT(2047)`, request an input report with a 2,047-byte buffer.
 
-The numbers encode the direction, buffer size, device class, and operation. This implementation restricts builds to Linux AMD64/ARM64, where these encodings match. Linux 5.11 or newer is needed for `HIDIOCGINPUT`.
+The numbers encode the direction, buffer size, device class, and operation. The program restricts builds to Linux AMD64/ARM64, where these encodings match. Linux 5.11 or newer is needed for `HIDIOCGINPUT`.
 
 ## What the tests prove—and what they do not
 
