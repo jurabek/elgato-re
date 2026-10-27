@@ -34,17 +34,16 @@ It reads `/sys/class/hidraw` to find the `/dev/hidrawN` node on the card's inter
 
 ## Read the code in this order
 
-Linux command-line startup and USB identity checks are in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). The source-selection protocol is in [`internal/audio/audio.go`](internal/audio/audio.go), shared with the interactive `cmd/hd60x-select`. Building `hd60x-audio` still needs no third-party native libraries; `hd60x-select` needs cgo and, on Linux, libudev headers.
+Linux command-line startup is in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). Finding, opening, and verifying the device is in [`internal/elgato/hidraw_linux.go`](internal/elgato/hidraw_linux.go), shared with `facecam-bulk`. The source-selection protocol is in [`internal/audio/audio.go`](internal/audio/audio.go), shared with the interactive `cmd/hd60x-select`. Building `hd60x-audio` still needs no third-party native libraries; `hd60x-select` needs cgo and, on Linux, libudev headers.
 
 1. **`main`** passes your command-line arguments to `run` and displays errors.
-2. **`run`** checks your arguments, opens the device, and closes it when finished. It refuses symbolic links to avoid accidentally opening a different target.
-3. **`verifyDevice`** asks Linux which device was opened. Only USB vendor `0x0fd9` (Elgato), product `0x008a` (HD60 X Rev.2) is accepted. No device commands are sent to other models.
-4. **`controlAudio`** takes a lock, then delegates to **`audio.Control`** in the shared protocol file. That reads the current setting, changes it only if necessary, and reads it again to confirm. The Linux lock prevents cooperating controllers from running together; it cannot stop unrelated software from sending commands.
-5. **`readAudioSource`** sends a query and checks the reply. Unexpected replies are errors, not guesses.
-6. **`sendReport`** writes one complete USB message. A partial write counts as a failure.
-7. **`usbDevice.ioctl`** is the low-level bridge to Linux: it asks the kernel to read device identity or fetch a USB input report. The `unsafe` pointer is needed only at this operating-system boundary.
+2. **`run`** checks your arguments. Without a device path, **`elgato.FindHIDRaw`** looks up the card's node in `/sys/class/hidraw`. **`elgato.OpenHIDRaw`** opens it, refusing symbolic links to avoid opening a different target, and `run` closes it when finished.
+3. **`controlAudio`** calls **`elgato.Claim`**, which asks Linux which device was opened. Only USB vendor `elgato.ElgatoVendorId`, product `elgato.CaptureCard` (HD60 X Rev.2) is accepted, and no commands are sent to other models. `Claim` then takes a lock, and `controlAudio` delegates to **`audio.Control`** in the shared protocol file. That reads the current setting, changes it only if necessary, and reads it again to confirm. The Linux lock prevents cooperating controllers from running together; it cannot stop unrelated software from sending commands.
+4. **`readAudioSource`** sends a query and checks the reply. Unexpected replies are errors, not guesses.
+5. **`sendReport`** writes one complete USB message. A partial write counts as a failure.
+6. **`elgato.RawFile.Ioctl`** is the low-level bridge to Linux: it asks the kernel to read device identity or fetch a USB input report. The `unsafe` pointer is needed only at this operating-system boundary.
 
-The small `hidDevice` interface lets tests substitute a fake card. It is not a plugin framework: it exposes only writing, reading via `ioctl`, and locking.
+The small `elgato.HIDRaw` interface lets tests substitute a fake card. It is not a plugin framework: it exposes only writing, `Ioctl`, and locking.
 
 ## What are these bytes?
 
