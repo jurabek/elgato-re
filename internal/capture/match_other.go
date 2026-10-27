@@ -2,8 +2,11 @@
 
 package capture
 
-import "github.com/sstallion/go-hid"
+import (
+	"github.com/sstallion/go-hid"
+	"hd60x-audio/internal/elgato"
+)
 
-func matchesCamera(camera Device, cameras []Device, info *hid.DeviceInfo) bool {
+func matchesCamera(camera elgato.Device, cameras []elgato.Device, info *hid.DeviceInfo) bool {
 	return matchesSerial(camera, cameras, info)
 }

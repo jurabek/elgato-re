@@ -1,6 +1,7 @@
 /hd60x-audio
 /test-hd60x-audio
 /hd60x-audio-go
-/hd60x-ui
+/hd60x-select
 /facecam-bulk
 /dist/
+vendor

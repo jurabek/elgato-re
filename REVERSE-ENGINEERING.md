@@ -80,18 +80,18 @@ Built as a Linux AArch64 ELF and tested in an existing Debian-based Linux contai
 
 Go tests use a fake HID device to check the exact query/setter bytes, both source directions, idempotent selection, identity rejection, locking, transport failures, malformed responses, and failed readback. `/dev/null` is rejected by the real identity ioctl. These checks do not prove hardware audio capture.
 
-## Fyne UI
+## Interactive CLI
 
-`cmd/hd60x-ui` adds one desktop window with a device dropdown and conditional audio input selector, without a tray or background service. `internal/capture` enumerates Elgato USB video devices through Linux sysfs, macOS system_profiler, or Windows PnP. It maps the selected camera to its own HID control interface; only USB `0fd9:008a`, interface 7, is permitted for source commands. Linux uses the physical USB parent to associate interfaces. Other platforms use serial identity or a unique-model fallback and reject ambiguity.
+`cmd/hd60x-select` is an interactive terminal prompt ([promptui](https://github.com/manifoldco/promptui)) that finds connected HD60 X Rev.2 cards and switches the audio input. `internal/elgato` enumerates Elgato USB video devices through Linux sysfs, macOS system_profiler, or Windows PnP, and opens and verifies Linux hidraw nodes for the CLIs. `internal/capture` maps the selected camera to its own HID control interface; only USB `0fd9:008a`, interface 7, is permitted for source commands. Linux uses the physical USB parent to associate interfaces. Other platforms use serial identity or a unique-model fallback and reject ambiguity.
 
-The native backend uses `github.com/sstallion/go-hid` and shares `internal/audio` with the Linux Go CLI for the exact query, setter, and conservative readback checks. Linux also shares the cooperative hidraw lock. macOS opens non-exclusively. Windows can normalize a three-byte reply only when it explicitly starts with report ID 5; all other unexpected framing fails validation.
+The native backend uses `github.com/sstallion/go-hid` and shares `internal/audio` with `cmd/hd60x-audio` for the exact query, setter, and conservative readback checks. Linux also shares the cooperative hidraw lock. macOS opens non-exclusively. Windows can normalize a three-byte reply only when it explicitly starts with report ID 5; all other unexpected framing fails validation.
 
-The GUI must run as the desktop user, not root. A narrowly matched `uaccess` udev rule is supplied in `packaging/`. Linux root launches are rejected before initializing Fyne. See [UI.md](UI.md). Linux compilation, discovery of the connected Facecam/HD60 X, fake-device UI/race tests, and an offscreen screenshot were checked locally. macOS/Windows discovery and native hardware behavior remain unverified. No gain commands were added.
+A narrowly matched `uaccess` udev rule is supplied in `packaging/` so the CLI runs as the local desktop user without sudo. Device discovery was checked locally on Linux with the earlier GUI; the CLI itself has not been run against hardware. macOS/Windows discovery and native hardware behavior remain unverified. No gain commands were added.
 
 ## Remaining checks
 
 - **Unresolved:** physical USB use from Linux, including kernel/firmware-specific behavior.
 - **Unresolved:** HDMI-to-analog physical transition, persistence across replug/power cycle, and OBS audible capture.
-- **Intentionally excluded:** other product IDs/revisions, gain adjustment, firmware changes, GUI, and automatic device permissions.
+- **Intentionally excluded:** other product IDs/revisions, gain adjustment, firmware changes, a GUI, and automatic device permissions.
 
 Next hardware check: build on Linux, identify the card's hidraw node, run `status`, then `analog`, and verify an OBS meter/recording with an analog signal connected. If there is an error, keep its exact text and the output of `lsusb` and `uname -r`; do not try arbitrary HID commands.

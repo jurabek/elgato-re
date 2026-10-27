@@ -1,13 +1,10 @@
-package capture
+package elgato
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-
-	"github.com/sstallion/go-hid"
 )
 
 func readAttribute(path, name string) string {
@@ -15,13 +12,17 @@ func readAttribute(path, name string) string {
 	return strings.TrimSpace(string(value))
 }
 
-func usbParent(path string) string {
+// USBParent resolves a sysfs path to its physical USB device directory.
+func USBParent(path string) string { return ancestorWith(path, "idVendor") }
+
+// ancestorWith returns the nearest resolved sysfs directory that has the attribute.
+func ancestorWith(path, attribute string) string {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return ""
 	}
 	for resolved != filepath.Dir(resolved) {
-		if readAttribute(resolved, "idVendor") != "" {
+		if readAttribute(resolved, attribute) != "" {
 			return resolved
 		}
 		resolved = filepath.Dir(resolved)
@@ -42,24 +43,20 @@ func linuxVideoDevices(directory string) ([]Device, error) {
 	var result []Device
 	for _, entry := range entries {
 		node := filepath.Join(directory, entry.Name())
-		usb := usbParent(filepath.Join(node, "device"))
-		if usb == "" || readAttribute(usb, "idVendor") != "0fd9" {
+		usb := USBParent(filepath.Join(node, "device"))
+		if usb == "" {
 			continue
 		}
-		product, err := strconv.ParseUint(readAttribute(usb, "idProduct"), 16, 16)
-		if err != nil {
+		vendor, vendorOK := parseID(readAttribute(usb, "idVendor"), 16)
+		product, productOK := parseID(readAttribute(usb, "idProduct"), 16)
+		if !vendorOK || !productOK || vendor != ElgatoVendorId {
 			continue
 		}
 		name := readAttribute(usb, "product")
 		if name == "" {
 			name = readAttribute(node, "name")
 		}
-		result = append(result, Device{ID: usb, Name: name, product: uint16(product), serial: readAttribute(usb, "serial")})
+		result = append(result, Device{ID: usb, Name: name, Product: product, Serial: readAttribute(usb, "serial")})
 	}
 	return result, nil
-}
-
-func matchesCamera(camera Device, _ []Device, info *hid.DeviceInfo) bool {
-	control := filepath.Join("/sys/class/hidraw", filepath.Base(info.Path), "device")
-	return usbParent(control) == camera.ID
 }

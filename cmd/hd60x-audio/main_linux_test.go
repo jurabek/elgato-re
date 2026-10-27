@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"hd60x-audio/internal/elgato"
 )
 
 type fakeDevice struct {
@@ -33,10 +35,10 @@ type fakeDevice struct {
 }
 
 func newFakeDevice(t *testing.T) *fakeDevice {
-	return &fakeDevice{t: t, bus: 3, vendor: 0x0fd9, product: 0x008a, responseSize: 2}
+	return &fakeDevice{t: t, bus: 3, vendor: elgato.ElgatoVendorId, product: elgato.CaptureCard, responseSize: 2}
 }
 
-func (device *fakeDevice) lock() error {
+func (device *fakeDevice) Lock() error {
 	device.locked = true
 	return device.lockError
 }
@@ -67,7 +69,7 @@ func (device *fakeDevice) Write(report []byte) (int, error) {
 	return len(report), nil
 }
 
-func (device *fakeDevice) ioctl(request uintptr, buffer []byte) (int, error) {
+func (device *fakeDevice) Ioctl(request uintptr, buffer []byte) (int, error) {
 	device.t.Helper()
 	switch request {
 	case 0x80084803:
@@ -133,7 +135,7 @@ func TestRefuseUnsafeOrFailedOperations(t *testing.T) {
 	}{
 		{"wrong bus", func(d *fakeDevice) { d.bus = 5 }, "refusing device", 0},
 		{"wrong vendor", func(d *fakeDevice) { d.vendor = 1 }, "refusing device", 0},
-		{"original HD60 X", func(d *fakeDevice) { d.product = 0x0082 }, "refusing device", 0},
+		{"original HD60 X", func(d *fakeDevice) { d.product = elgato.OriginalCaptureCard }, "refusing device", 0},
 		{"identity error", func(d *fakeDevice) { d.identityError = syscall.ENOTTY }, "identity", 0},
 		{"locked", func(d *fakeDevice) { d.lockError = syscall.EWOULDBLOCK }, "lock device", 0},
 		{"short write", func(d *fakeDevice) { d.shortWrite = true }, "short write", 0},

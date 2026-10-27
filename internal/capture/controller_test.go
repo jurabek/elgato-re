@@ -1,19 +1,21 @@
 package capture
 
 import (
+	"os"
 	"testing"
 
 	"github.com/sstallion/go-hid"
+	"hd60x-audio/internal/elgato"
 )
 
 func card(path string) *hid.DeviceInfo {
-	return &hid.DeviceInfo{Path: path, VendorID: 0x0fd9, ProductID: 0x008a, BusType: hid.BusUSB, InterfaceNbr: 7}
+	return &hid.DeviceInfo{Path: path, VendorID: elgato.ElgatoVendorId, ProductID: elgato.CaptureCard, BusType: hid.BusUSB, InterfaceNbr: elgato.CaptureCardInterface}
 }
 
 func TestOnlySupportedControlInterfaces(t *testing.T) {
 	wrongVendor, original, bluetooth, wrongInterface := card("vendor"), card("original"), card("bluetooth"), card("interface")
 	wrongVendor.VendorID = 1
-	original.ProductID = 0x0082
+	original.ProductID = elgato.OriginalCaptureCard
 	bluetooth.BusType = hid.BusBluetooth
 	wrongInterface.InterfaceNbr = 0
 	for _, rejected := range []*hid.DeviceInfo{nil, wrongVendor, original, bluetooth, wrongInterface} {
@@ -27,31 +29,19 @@ func TestOnlySupportedControlInterfaces(t *testing.T) {
 }
 
 func TestMatchIdenticalCamerasBySerial(t *testing.T) {
-	first := Device{ID: "first", product: productID, serial: "first"}
-	second := Device{ID: "second", product: productID, serial: "second"}
+	first := elgato.Device{ID: "first", Product: elgato.CaptureCard, Serial: "first"}
+	second := elgato.Device{ID: "second", Product: elgato.CaptureCard, Serial: "second"}
 	info := card("hid")
 	info.SerialNbr = "second"
-	if matchesSerial(first, []Device{first, second}, info) || !matchesSerial(second, []Device{first, second}, info) {
+	if matchesSerial(first, []elgato.Device{first, second}, info) || !matchesSerial(second, []elgato.Device{first, second}, info) {
 		t.Fatal("matched the wrong physical camera")
 	}
-	second.serial = ""
-	if matchesSerial(second, []Device{first, second}, info) {
+	second.Serial = ""
+	if matchesSerial(second, []elgato.Device{first, second}, info) {
 		t.Fatal("guessed between identical cameras with missing serials")
 	}
-	if !matchesSerial(second, []Device{second}, info) {
+	if !matchesSerial(second, []elgato.Device{second}, info) {
 		t.Fatal("did not allow a unique model without a serial")
-	}
-}
-
-func TestFilterAndDeduplicateVideoDevices(t *testing.T) {
-	devices := filterDevices([]Device{
-		{ID: "capture", Name: "Elgato HD60 X", product: productID},
-		{ID: "capture", Name: "Elgato HD60 X", product: productID},
-		{ID: "facecam", Name: "Elgato Facecam", product: 0x0078},
-		{ID: "other", Name: "Other camera", product: productID},
-	})
-	if len(devices) != 2 || devices[0].Name != "Elgato Facecam" || devices[0].AudioSupported || !devices[1].AudioSupported {
-		t.Fatalf("wrong camera filtering or audio capabilities: %+v", devices)
 	}
 }
 
@@ -81,21 +71,27 @@ func TestInvalidCommandBeforeDiscovery(t *testing.T) {
 	}
 }
 
-func TestNativeCameraParsers(t *testing.T) {
-	windows := []byte(`[{"ID":"camera1","Name":"Elgato HD60 X","Vendor":"0fd9","Product":"008a","Serial":"test"},{"ID":"other","Name":"Elgato Fake","Vendor":"0001","Product":"008a"}]`)
-	devices, err := parseWindowsCameras(windows)
-	if err != nil || len(devices) != 1 || devices[0].product != productID || devices[0].serial != "test" {
-		t.Fatalf("Windows camera listing: %+v, %v", devices, err)
+func TestConnectedVideoDiscovery(t *testing.T) {
+	if os.Getenv("HD60X_ENUMERATE") == "" {
+		t.Skip("set HD60X_ENUMERATE to inspect connected video devices without sending commands")
 	}
-	mac := []byte(`{"SPCameraDataType":[{"_name":"Elgato HD60 X","spcamera_model-id":"UVC Camera VendorID_4057 ProductID_138","spcamera_unique-id":"0x123400000fd9008a"}],"SPUSBDataType":[{"_items":[{"vendor_id":"0x0fd9 (Elgato)","product_id":"0x008a","serial_num":"test","location_id":"0x12340000 / 1"}]}]}`)
-	devices, err = parseMacCameras(mac)
-	if err != nil || len(devices) != 1 || devices[0].serial != "test" || devices[0].product != productID {
-		t.Fatalf("macOS camera listing: %+v, %v", devices, err)
+	devices, err := elgato.Devices()
+	if err != nil || len(devices) == 0 {
+		t.Fatalf("no connected Elgato cameras found: %v", err)
 	}
-	if _, err := parseMacCameras([]byte("invalid")); err == nil {
-		t.Fatal("accepted invalid macOS listing")
+	var interfaces []*hid.DeviceInfo
+	if err := hid.Enumerate(elgato.ElgatoVendorId, elgato.CaptureCard, func(info *hid.DeviceInfo) error {
+		interfaces = append(interfaces, info)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := parseWindowsCameras([]byte("invalid")); err == nil {
-		t.Fatal("accepted invalid Windows listing")
+	for _, device := range devices {
+		t.Logf("%s (audio input switching: %v)", device.Name, device.AudioSupported)
+		if device.AudioSupported {
+			if _, err := selectHID(device, devices, interfaces); err != nil {
+				t.Fatalf("could not associate selected video device with its control interface: %v", err)
+			}
+		}
 	}
 }

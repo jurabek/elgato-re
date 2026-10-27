@@ -20,27 +20,21 @@ go build -o hd60x-audio-go ./cmd/hd60x-audio
 go test ./cmd/hd60x-audio
 ```
 
-Find the correct USB control device:
+Run it; the program finds the card's USB control device itself:
 
 ```sh
-grep -Hi 'HID_ID=0003:00000FD9:0000008A' /sys/class/hidraw/hidraw*/device/uevent
-```
-
-For example, a match in `/sys/class/hidraw/hidraw10/device/uevent` means the path is `/dev/hidraw10`. Use your actual result:
-
-```sh
-sudo ./hd60x-audio-go /dev/hidraw10 status
-sudo ./hd60x-audio-go /dev/hidraw10 analog
-sudo ./hd60x-audio-go /dev/hidraw10 hdmi
+sudo ./hd60x-audio-go status
+sudo ./hd60x-audio-go analog
+sudo ./hd60x-audio-go hdmi
 ```
 
 The program prints `analog` or `hdmi` after checking the card's response. Errors print to standard error and exit with a nonzero status. `status` sends a query but does not change the switch.
 
-`/dev/hidraw10` is Linux's control connection to this card, not its audio stream. The number can change when USB devices reconnect. If opening it says `Permission denied`, your user lacks access: run with `sudo`. No permission changes or driver installation are performed.
+It reads `/sys/class/hidraw` to find the `/dev/hidrawN` node on the card's interface 7: Linux's control connection to this card, not its audio stream. The number can change when USB devices reconnect, which is why it is looked up on every run. With several cards connected, pass the node first: `sudo ./hd60x-audio-go /dev/hidraw10 status`. If opening it says `Permission denied`, your user lacks access: run with `sudo`. No permission changes or driver installation are performed.
 
 ## Read the code in this order
 
-Linux command-line startup and USB identity checks are in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). The source-selection protocol is in [`internal/audio/audio.go`](internal/audio/audio.go), shared with the [Fyne UI](UI.md). Building the CLI still needs no third-party native libraries; the GUI has separate cgo/build prerequisites.
+Linux command-line startup and USB identity checks are in [`cmd/hd60x-audio/main_linux.go`](cmd/hd60x-audio/main_linux.go). The source-selection protocol is in [`internal/audio/audio.go`](internal/audio/audio.go), shared with the interactive `cmd/hd60x-select`. Building `hd60x-audio` still needs no third-party native libraries; `hd60x-select` needs cgo and, on Linux, libudev headers.
 
 1. **`main`** passes your command-line arguments to `run` and displays errors.
 2. **`run`** checks your arguments, opens the device, and closes it when finished. It refuses symbolic links to avoid accidentally opening a different target.

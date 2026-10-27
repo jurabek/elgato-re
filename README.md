@@ -4,30 +4,26 @@ A small standalone utility for selecting **3.5 mm analog audio** or **HDMI audio
 
 Reverse-engineered from the installed Elgato Studio 1.1.0 device-support library. The analog command was accepted and read back on the connected card under macOS. **The Linux executable has been compiled and unit-tested, but not tested with a USB-connected card on Linux.** See [REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md).
 
-## Simple desktop UI (Fyne)
+## Interactive CLI
 
-![Elgato device and audio input selection](docs/ui-preview.png)
+`hd60x-select` finds connected HD60 X Rev.2 cards (asks which one if there are several), shows the current input, and lets you pick **Analog audio** or **HDMI audio** with the arrow keys. The change is read back from the card before it prints `Verified`. No USB paths needed.
 
-One window, no tray. The **Device** dropdown lists connected Elgato USB video devices (not Stream Decks or microphones), automatically preferring the supported HD60 X. Selecting an HD60 X Rev.2 shows **Audio Input → Analog audio / HDMI audio**. Other Elgato cameras remain selectable but do not receive unsupported audio commands. No USB paths or terminal searches are needed.
-
-```sh
-make ui
-./hd60x-ui
-```
-
-### Simple Linux installer
-
-With the binary built, run:
+Needs Go 1.23+, cgo, a C compiler and, on Linux, libudev headers (`sudo apt install build-essential libudev-dev` or `sudo pacman -S --needed base-devel systemd-libs`).
 
 ```sh
-./install.sh
+make select
+./hd60x-select
 ```
 
-The installer asks for administrator approval once to install the app, launcher entry, icon, and Elgato-specific USB permission rule, then reloads udev rules. Unplug/reconnect the card's USB cable once, then open **Elgato Audio Input** from your app launcher or run `/usr/local/bin/hd60x-ui` **without sudo**. No tray, service, or autostart is added. Running the installer again updates the same files.
+### Linux installer
 
-Alternatively, `make install` builds and installs in one command. Close the window to quit.
+```sh
+./install.sh   # or: make install
+```
 
-See [UI.md](UI.md) for native build dependencies, macOS/Windows builds, and limitations. Linux discovery was checked against the connected Facecam and HD60 X; macOS/Windows discovery and hardware use are unverified. Gain control is not implemented.
+Asks for administrator approval once to install `/usr/local/bin/hd60x-select` and the HD60 X-only USB permission rule `/etc/udev/rules.d/70-hd60x-audio.rules`, then reloads udev rules. Unplug/reconnect the card once, then run `hd60x-select` **without sudo**. Running the installer again updates the same files.
+
+macOS/Windows discovery and hardware use are unverified. Gain control is not implemented.
 
 ## Readable Go command-line version
 
@@ -39,16 +35,12 @@ Requires Go 1.23+, Linux 5.11+, and an AMD64 or ARM64 machine:
 make go
 go test ./cmd/hd60x-audio
 
-# Find the device node (the number can change after reconnecting):
-grep -Hi 'HID_ID=0003:00000FD9:0000008A' /sys/class/hidraw/hidraw*/device/uevent
-
-# Example only: use the node found above.
-sudo ./hd60x-audio-go /dev/hidraw10 status
-sudo ./hd60x-audio-go /dev/hidraw10 analog
-sudo ./hd60x-audio-go /dev/hidraw10 hdmi
+sudo ./hd60x-audio-go status
+sudo ./hd60x-audio-go analog
+sudo ./hd60x-audio-go hdmi
 ```
 
-The device must be supplied explicitly; the program does not scan USB devices. `Permission denied` means your user cannot open the device node; use `sudo`. An `analog` result confirms the selected register value, **not** the presence of an audio signal. A PS5 using controller/headphone audio needs a physical audio cable to the HD60 X's 3.5 mm input. OBS must capture the HD60 X USB audio device separately from its video.
+The program finds the card's hidraw node (USB interface 7) itself. With several cards connected it refuses to guess; pass the node first, e.g. `sudo ./hd60x-audio-go /dev/hidraw10 status`. `Permission denied` means your user cannot open the device node; use `sudo`. An `analog` result confirms the selected register value, **not** the presence of an audio signal. A PS5 using controller/headphone audio needs a physical audio cable to the HD60 X's 3.5 mm input. OBS must capture the HD60 X USB audio device separately from its video.
 
 ## Build the original C version on Linux
 
@@ -102,8 +94,9 @@ The original Facecam (`0fd9:0078`) streams isochronous by default. Through a USB
 
 ```sh
 make go
-grep -Hi 'HID_ID=0003:00000FD9:00000078' /sys/class/hidraw/hidraw*/device/uevent
-sudo ./facecam-bulk /dev/hidrawN
+sudo ./facecam-bulk
 ```
+
+It finds the Facecam's hidraw node itself; with several Facecam nodes, pass one: `sudo ./facecam-bulk /dev/hidrawN`.
 
 Reselect the V4L2 source in OBS after it reconnects. The command refuses any device that is not this Facecam.

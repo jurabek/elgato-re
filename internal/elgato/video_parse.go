@@ -1,10 +1,8 @@
-package capture
+package elgato
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -16,11 +14,12 @@ func parseWindowsCameras(data []byte) ([]Device, error) {
 	}
 	var devices []Device
 	for _, record := range records {
-		product, err := strconv.ParseUint(record.Product, 16, 16)
-		if !strings.EqualFold(record.Vendor, "0fd9") || err != nil {
+		vendor, vendorOK := parseID(record.Vendor, 16)
+		product, productOK := parseID(record.Product, 16)
+		if !vendorOK || !productOK || vendor != ElgatoVendorId {
 			continue
 		}
-		devices = append(devices, Device{ID: record.ID, Name: record.Name, product: uint16(product), serial: record.Serial})
+		devices = append(devices, Device{ID: record.ID, Name: record.Name, Product: product, Serial: record.Serial})
 	}
 	return devices, nil
 }
@@ -50,20 +49,23 @@ func parseMacCameras(data []byte) ([]Device, error) {
 	var devices []Device
 	for _, camera := range report.Cameras {
 		ids := cameraIDs.FindStringSubmatch(camera.Model)
-		if len(ids) != 3 || ids[1] != "4057" { // 4057 = Elgato's USB vendor 0x0fd9.
+		if len(ids) != 3 {
 			continue
 		}
-		product, err := strconv.ParseUint(ids[2], 10, 16)
-		if err != nil {
+		// system_profiler prints camera IDs in decimal.
+		vendor, vendorOK := parseID(ids[1], 10)
+		product, productOK := parseID(ids[2], 10)
+		if !vendorOK || !productOK || vendor != ElgatoVendorId {
 			continue
 		}
-		device := Device{ID: camera.ID, Name: camera.Name, product: uint16(product)}
+		device := Device{ID: camera.ID, Name: camera.Name, Product: product}
 		var matches []macUSB
 		var visit func([]macUSB)
 		visit = func(nodes []macUSB) {
 			for _, node := range nodes {
-				if strings.HasPrefix(strings.ToLower(node.Vendor), "0x0fd9") &&
-					strings.HasPrefix(strings.ToLower(node.Product), fmt.Sprintf("0x%04x", product)) {
+				vendor, vendorOK := parseID(node.Vendor, 0)
+				id, idOK := parseID(node.Product, 0)
+				if vendorOK && idOK && vendor == ElgatoVendorId && id == product {
 					matches = append(matches, node)
 				}
 				visit(node.Items)
@@ -71,12 +73,12 @@ func parseMacCameras(data []byte) ([]Device, error) {
 		}
 		visit(report.USB)
 		if len(matches) == 1 {
-			device.serial = matches[0].Serial
+			device.Serial = matches[0].Serial
 		} else {
 			for _, match := range matches {
 				location := strings.Fields(match.Location)
 				if len(location) > 0 && strings.HasPrefix(strings.ToLower(camera.ID), strings.ToLower(location[0])) {
-					device.serial = match.Serial
+					device.Serial = match.Serial
 					break
 				}
 			}

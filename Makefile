@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror
 
-.PHONY: all test go go-test ui install test-install clean
+.PHONY: all test go go-test select install test-install clean
 all: hd60x-audio
 
 hd60x-audio: hd60x-audio.c
@@ -21,14 +21,14 @@ go:
 go-test:
 	go test ./...
 
-ui:
-	go build -o hd60x-ui ./cmd/hd60x-ui
+select:
+	go build -o hd60x-select ./cmd/hd60x-select
 
-install: ui
+install: select
 	./install.sh
 
 test-install:
 	bash tests/test-install.sh
 
 clean:
-	rm -f hd60x-audio test-hd60x-audio hd60x-audio-go hd60x-ui facecam-bulk
+	rm -f hd60x-audio test-hd60x-audio hd60x-audio-go hd60x-select facecam-bulk

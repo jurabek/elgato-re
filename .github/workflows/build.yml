@@ -1,4 +1,4 @@
-name: Build UI
+name: Build
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           cache: true
       - name: Install Linux native headers
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - name: Check C compiler
         run: gcc --version
       - name: Test Linux installer without system changes
@@ -32,11 +32,11 @@ jobs:
         run: go vet ./...
       - name: Build Linux or macOS
         if: runner.os != 'Windows'
-        run: go build -o dist/hd60x-ui ./cmd/hd60x-ui
+        run: go build -o dist/hd60x-select ./cmd/hd60x-select
       - name: Build Windows
         if: runner.os == 'Windows'
-        run: go build -ldflags="-H=windowsgui" -o dist/hd60x-ui.exe ./cmd/hd60x-ui
+        run: go build -o dist/hd60x-select.exe ./cmd/hd60x-select
       - uses: actions/upload-artifact@v4
         with:
-          name: hd60x-ui-${{ runner.os }}-${{ runner.arch }}
+          name: hd60x-select-${{ runner.os }}-${{ runner.arch }}
           path: dist/

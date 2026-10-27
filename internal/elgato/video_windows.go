@@ -1,4 +1,4 @@
-package capture
+package elgato
 
 import (
 	"context"
@@ -18,10 +18,10 @@ $devices = @(Get-PnpDevice -PresentOnly | Where-Object {
     $camera = $_
     $id = $camera.InstanceId
     for ($i = 0; $i -lt 12; $i++) {
-        if ($id -match '^USB\\VID_0FD9&PID_([0-9A-F]{4})\\([^\\]+)$') {
-            $serial = $Matches[2]
+        if ($id -match '^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\([^\\]+)$') {
+            $serial = $Matches[3]
             if ($serial.Contains('&')) { $serial = '' }
-            [PSCustomObject]@{ ID = $id; Name = $camera.FriendlyName; Vendor = '0fd9'; Product = $Matches[1]; Serial = $serial }
+            [PSCustomObject]@{ ID = $id; Name = $camera.FriendlyName; Vendor = $Matches[1]; Product = $Matches[2]; Serial = $serial }
             break
         }
         $parent = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
