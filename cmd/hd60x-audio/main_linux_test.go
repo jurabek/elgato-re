@@ -81,7 +81,7 @@ func (device *fakeDevice) Ioctl(request uintptr, buffer []byte) (int, error) {
 		binary.NativeEndian.PutUint16(buffer[4:6], device.vendor)
 		binary.NativeEndian.PutUint16(buffer[6:8], device.product)
 		return 0, device.identityError
-	case 0x87ff480a:
+	case 0xc7ff480a:
 		if len(buffer) != 2047 || buffer[0] != 5 {
 			device.t.Fatal("input request must use report 5 and a 2047-byte buffer")
 		}

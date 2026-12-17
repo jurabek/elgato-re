@@ -54,6 +54,8 @@ It finds the card's control node (USB interface 7) through `/sys/class/hidraw`. 
 
 Before sending anything it verifies the USB vendor/product IDs. It uses the existing Linux `hidraw` driver and does not detach video/audio drivers, change gain, flash firmware, or change EDID. Its lock stops two copies of these tools running together, but cannot stop unrelated software sending commands. See [GO-GUIDE.md](GO-GUIDE.md) for a plain-English walkthrough of the code and command bytes.
 
+`read HID input report: invalid argument` is a wrong `HIDIOCGINPUT` ioctl encoding, not a bad reply from the card. The constant must be `0xc7ff480a` (`_IOC_READ|_IOC_WRITE`). It does not need updating when the kernel changes. Details are in [GO-GUIDE.md](GO-GUIDE.md#hidiocginput-must-include-the-write-bit).
+
 ## OBS
 
 1. Connect your analog audio cable to the HD60 X's 3.5 mm input.

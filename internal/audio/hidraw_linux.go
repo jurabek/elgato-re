@@ -8,8 +8,10 @@ import (
 	"hd60x-audio/internal/elgato"
 )
 
-// Linux HIDIOCGINPUT(2047): request a 2,047-byte input report.
-const getInputReport = 0x87ff480a
+// Linux HIDIOCGINPUT(2047): _IOC(READ|WRITE, 'H', 0x0A, 2047).
+// READ|WRITE is required: the caller supplies the report ID, then the kernel overwrites the buffer.
+// Kernels since "HID: hidraw: tighten ioctl command parsing" (2025-09) reject a READ-only encoding with EINVAL.
+const getInputReport = 0xc7ff480a
 
 type hidrawReports struct{ elgato.HIDRaw }
 

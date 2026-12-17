@@ -95,9 +95,24 @@ The report ID `5` is placed in the request buffer. The observed reply replaces t
 `ioctl` means a device-specific request to the Linux kernel. The constants are Linux HID requests, **not reverse-engineered Elgato commands**:
 
 - `0x80084803`: `HIDIOCGRAWINFO`, read the 8-byte device identity.
-- `0x87ff480a`: `HIDIOCGINPUT(2047)`, request an input report with a 2,047-byte buffer.
+- `0xc7ff480a`: `HIDIOCGINPUT(2047)`, request an input report with a 2,047-byte buffer.
 
-The numbers encode the direction, buffer size, device class, and operation. The program restricts builds to Linux AMD64/ARM64, where these encodings match. Linux 5.11 or newer is needed for `HIDIOCGINPUT`.
+The numbers encode the direction, buffer size, device class, and operation. The program restricts builds to Linux AMD64/ARM64, where these encodings match. Linux 5.11 or newer is needed for `HIDIOCGINPUT`. The encoding itself does not change between kernel releases; do not recompute it after a kernel update.
+
+### `HIDIOCGINPUT` must include the write bit
+
+`HIDIOCGINPUT(len)` is `_IOC(_IOC_READ|_IOC_WRITE, 'H', 0x0A, len)`. For a 2,047-byte buffer that is `0xc7ff480a`, not `0x87ff480a`.
+
+The call is read-write, not a pure read. The first byte of the buffer is an input to the kernel (report ID `5`). The kernel then overwrites that same buffer with the card's reply. The write bit is that contract, not an Elgato quirk and not something that moves with kernel versions.
+
+Older kernels matched only the command number (`0x0A`) and ignored the direction bits, so the read-only encoding `0x87ff480a` used to succeed. Since commit `75d5546f60` ("HID: hidraw: tighten ioctl command parsing", September 2025), `hidraw` dispatches variable-size ioctls by direction:
+
+- `_IOC_READ|_IOC_WRITE` reaches `HIDIOCGINPUT`.
+- `_IOC_READ` only reaches the name, phys, and uniq ioctls.
+
+A read-only `0x0A` request never gets to the card. The kernel returns `EINVAL`, which Go prints as `read HID input report: invalid argument`. The preceding output-report write can still succeed, so this is not a wrong hidraw node and not a stalled GET_REPORT.
+
+Keep `0xc7ff480a` in `internal/audio/hidraw_linux.go` and in the fake-device test (`cmd/hd60x-audio/main_linux_test.go`). Both must match; the test does not call the kernel.
 
 ## What the tests prove—and what they do not
 
